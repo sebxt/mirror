@@ -159,7 +159,9 @@ enum LastFrame {
     }
 }
 
-final class CameraWindow: NSWindow {
+// A panel that takes the keyboard without making Mirror the active app. No other app is
+// activated, hidden or switched, so Stage Manager never brings up a different app.
+final class CameraWindow: NSPanel {
     var onClose: (() -> Void)?
 
     override var canBecomeKey: Bool { true }
@@ -301,6 +303,10 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
 
     func applicationDidFinishLaunching(_ notification: Notification) {
         let registered = registerShortcut()
+        NSWorkspace.shared.notificationCenter.addObserver(forName: NSWorkspace.didActivateApplicationNotification, object: nil, queue: .main) { [weak self] note in
+            let app = note.userInfo?[NSWorkspace.applicationUserInfoKey] as? NSRunningApplication
+            if let app, app != .current { self?.previousApp = app }
+        }
         if CommandLine.arguments.contains("--check") {
             check(shortcutRegistered: registered)
             return
@@ -347,13 +353,14 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
             self?.lastFrame = image
             LastFrame.save(image)
         }
-        // The keyboard goes back at once; the window keeps animating above everything.
-        let handedBack = previousApp.map { !$0.isTerminated && $0.activate(options: []) } ?? false
+        // Only a Dock click makes Mirror the active app. Then the app that was active before it is active again.
+        if NSApp.isActive {
+            if let previousApp, !previousApp.isTerminated { previousApp.activate(options: []) } else { NSApp.hide(nil) }
+        }
         stage.animate(open: false) { [weak self] in
             guard let self, generation == self.generation else { return }
             window.orderOut(nil)
             self.camera.stop()
-            if !handedBack { NSApp.hide(nil) }
         }
     }
 
@@ -374,12 +381,9 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
             self.stage?.showLive()
         }
         if !window.isVisible {
-            let frontmost = NSWorkspace.shared.frontmostApplication
-            previousApp = frontmost == .current ? nil : frontmost
             stage.reset(lastFrame: lastFrame)
             camera.start()
         }
-        NSApp.activate(ignoringOtherApps: true)
         window.makeKeyAndOrderFront(nil)
         NSCursor.setHiddenUntilMouseMoves(true)
         stage.animate(open: true)
@@ -388,7 +392,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     private func prepareWindow(for screen: NSScreen) {
         window?.orderOut(nil)
         stage?.previewLayer.session = nil
-        let window = CameraWindow(contentRect: screen.frame, styleMask: .borderless, backing: .buffered, defer: false)
+        let window = CameraWindow(contentRect: screen.frame, styleMask: [.borderless, .nonactivatingPanel], backing: .buffered, defer: false)
+        window.hidesOnDeactivate = false
         window.setFrame(screen.frame, display: false)
         window.level = NSWindow.Level(rawValue: NSWindow.Level.statusBar.rawValue + 1)
         window.collectionBehavior = [.canJoinAllSpaces, .fullScreenAuxiliary, .ignoresCycle]
