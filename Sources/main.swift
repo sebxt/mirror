@@ -28,9 +28,9 @@ func spring(_ keyPath: String, from: Any?, to: Any, duration: Double) -> CASprin
 }
 
 extension NSScreen {
-    // The laptop's own screen, never an external monitor. The main screen when the lid is closed.
-    static var builtIn: NSScreen {
-        screens.first { CGDisplayIsBuiltin($0.displayID) != 0 } ?? main ?? screens[0]
+    // The main monitor, the one with the menu bar (System Settings, Displays), never a side monitor.
+    static var primary: NSScreen {
+        screens.first { CGDisplayIsMain($0.displayID) != 0 } ?? screens[0]
     }
 
     var displayID: CGDirectDisplayID {
@@ -313,7 +313,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         }
         // Built ahead of time, so the first press does no setup work.
         if AVCaptureDevice.authorizationStatus(for: .video) == .authorized, camera.configure() {
-            prepareWindow(for: .builtIn)
+            prepareWindow(for: .primary)
         }
         // Started at login with --background. Opened by a click, it shows the camera right away.
         if !CommandLine.arguments.contains("--background") { open() }
@@ -372,7 +372,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         isOpen = true
         generation += 1
         let generation = self.generation
-        let screen = NSScreen.builtIn
+        let screen = NSScreen.primary
         if window?.frame != screen.frame { prepareWindow(for: screen) }
         guard let window, let stage else { return }
         // Also on a reopen mid close, when a close before the first picture left the live picture hidden.
@@ -434,7 +434,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
 
     // `Mirror --check` prints what Mirror finds, then times the camera's first picture.
     private func check(shortcutRegistered: Bool) {
-        let screen = NSScreen.builtIn
+        let screen = NSScreen.primary
         let allowed = AVCaptureDevice.authorizationStatus(for: .video) == .authorized
         print("shortcut: \(shortcutRegistered ? "registered" : "not registered")")
         print("screen: \(screen.localizedName), notch \(screen.notch)")
